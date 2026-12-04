@@ -42,7 +42,7 @@ const tile=(key,title,sub)=>`<button class="tile" data-page="${key}">${icon(key)
 const heading=(title,sub)=>`<h1 class="page-title">${title}</h1><div class="small">${sub}</div>`;
 const API_URL='https://script.google.com/macros/s/AKfycbzoZ5OvfJzJXk0eleaH3HnUDhs7g6VkJHINay-jHUa_ZCTrBAwiX1xZGK9oJF57tmb9/exec';
 // 별도로 배포한 성경 API 중계 웹앱의 /exec 주소를 입력합니다.
-const BIBLE_PROXY_URL='';
+const BIBLE_PROXY_URL='https://script.google.com/macros/s/AKfycbz7LZBfXz2OcsAA5Fs7I7-zFFR_3DJA0E777zQkaNgC7hHvXNTCpKKrVOch_6ATpoGVgQ/exec';
 const defaults={'앱이름':'YOUTH ON.','부서명':'청소년부','메인문구':'믿음으로 연결되는 우리','서브문구':'예배에서 일상으로, 일상에서 복음으로.','인스타그램URL':'','주간말씀':'','말씀구절':'','성경API주소':''};
 let data={settings:defaults,bulletins:[],news:[],events:[]}, loaded=false, loading=false, failed=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
