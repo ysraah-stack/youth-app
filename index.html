@@ -69,375 +69,378 @@ function post(p,type){const date=p[type==='bulletin'?'예배날짜':type==='news
 const list=(items,type,label)=>items.length?items.map(p=>post(p,type)).join(''):empty(label);
 // 2027년 순차 통독: 날짜 기준은 한국 표준시, 기록은 기기 내 저장.
 const readingBooks=[['창세기',50],['출애굽기',40],['레위기',27],['민수기',36],['신명기',34],['여호수아',24],['사사기',21],['룻기',4],['사무엘상',31],['사무엘하',24],['열왕기상',22],['열왕기하',25],['역대상',29],['역대하',36],['에스라',10],['느헤미야',13],['에스더',10],['욥기',42],['시편',150],['잠언',31],['전도서',12],['아가',8],['이사야',66],['예레미야',52],['예레미야애가',5],['에스겔',48],['다니엘',12],['호세아',14],['요엘',3],['아모스',9],['오바댜',1],['요나',4],['미가',7],['나훔',3],['하박국',3],['스바냐',3],['학개',2],['스가랴',14],['말라기',4],['마태복음',28],['마가복음',16],['누가복음',24],['요한복음',21],['사도행전',28],['로마서',16],['고린도전서',16],['고린도후서',13],['갈라디아서',6],['에베소서',6],['빌립보서',4],['골로새서',4],['데살로니가전서',5],['데살로니가후서',3],['디모데전서',6],['디모데후서',4],['디도서',3],['빌레몬서',1],['히브리서',13],['야고보서',5],['베드로전서',5],['베드로후서',3],['요한일서',5],['요한이서',1],['요한삼서',1],['유다서',1],['요한계시록',22]];
-const readingStart='2027-01-01', readingEnd='2027-12-31', readingKey='youth-on-reading-2027-v1';
+const readingStart='2027-01-15', readingEnd='2027-12-31', readingKey='youth-on-reading-2027-v2';
+// 기존 서버 통독표는 1월 1일 시작 기준이므로 요청 날짜만 14일 앞당깁니다.
+const readingOffset=14;
 const koreanToday=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
 const readingClamp=d=>d<readingStart?readingStart:d>readingEnd?readingEnd:d;
 function dateShift(d,n){const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
+const bibleScheduleDate=d=>dateShift(d,-readingOffset);
 const readingPlan=(()=>{const chapters=readingBooks.flatMap(([book,n])=>Array.from({length:n},(_,i)=>({book,chapter:i+1})));const result=[];let offset=0;for(let d=readingStart;d<=readingEnd;d=dateShift(d,1)){const weekday=new Date(d+'T00:00:00Z').getUTCDay();const amount=weekday===0||weekday===6?5:3;const entries=chapters.slice(offset,offset+amount);offset+=entries.length;const groups=[];for(const entry of entries){const last=groups[groups.length-1];if(last&&last.book===entry.book)last.end=entry.chapter;else groups.push({book:entry.book,start:entry.chapter,end:entry.chapter});}result.push({date:d,entries,count:entries.length,label:groups.map(g=>g.book+' '+g.start+(g.end===g.start?'장':'~'+g.end+'장')).join(' · ')});}return result;})();
 let readingSelected=readingClamp(koreanToday()), readingStorageOK=true, readingNotice='';
-let readingDone=new Set();try{const saved=JSON.parse(localStorage.getItem(readingKey)||'[]');if(Array.isArray(saved))readingDone=new Set(saved.filter(d=>readingPlan.some(p=>p.date===d&&p.count)));}catch{readingStorageOK=false;}
+let readingDone=new Set();try{const stored=localStorage.getItem(readingKey);const saved=JSON.parse(stored??'[]');if(Array.isArray(saved))readingDone=new Set(saved.filter(d=>readingPlan.some(p=>p.date===d&&p.count)));if(stored===null){const legacy=JSON.parse(localStorage.getItem('youth-on-reading-2027-v1')||'[]');if(Array.isArray(legacy)){for(const d of legacy){if(typeof d!=='string'||!/^2027-\d{2}-\d{2}$/.test(d)||Number.isNaN(Date.parse(d+'T00:00:00Z')))continue;const shifted=dateShift(d,readingOffset);if(shifted<=koreanToday()&&readingPlan.some(p=>p.date===shifted&&p.count))readingDone.add(shifted);}localStorage.setItem(readingKey,JSON.stringify([...readingDone]));}}}catch{readingStorageOK=false;}
 const readingAt=d=>readingPlan.find(p=>p.date===d);
 const dateLabel=d=>{const x=new Date(d+'T00:00:00Z');return `${x.getUTCMonth()+1}월 ${x.getUTCDate()}일 (${'일월화수목금토'[x.getUTCDay()]})`;};
 function readingSummary(){const today=koreanToday();const count=readingPlan.reduce((n,p)=>n+(readingDone.has(p.date)?p.count:0),0);return {today,count,percent:Math.round(count/1189*100),days:readingPlan.filter(p=>p.count&&readingDone.has(p.date)).length,missed:readingPlan.filter(p=>p.date<today&&p.count&&!readingDone.has(p.date))};}
-function readingHome(){const {today}=readingSummary();const p=readingAt(readingClamp(today));const before=today<readingStart;return `<h2>오늘의 말씀통독</h2><article class="panel reading-feature"><div class="postmeta">${before?'2027년 1월 1일 시작':today>readingEnd?'2027년 통독 기록':dateLabel(today)}</div><h3>${before?'창세기부터 시작합니다':today>readingEnd?'2027년 통독 돌아보기':p.count?p.label:'보충 및 복습 기간'}</h3><p>${before?'평일 3장 · 토요일과 주일 5장':p.count&&readingDone.has(p.date)?'오늘 본문 읽기 완료':p.count?`${p.count}장 읽기`:'놓친 본문을 다시 읽어 보세요.'}</p><button class="reading-primary" data-page="reading">말씀통독 열기 ›</button></article>`;}
-function readingView(){const {today,count,percent,days,missed}=readingSummary();const p=readingAt(readingSelected);const done=readingDone.has(p.date);const can=p.count>0&&p.date<=today;const month=p.date.slice(0,7);const monthItems=readingPlan.filter(x=>x.date.startsWith(month));return `${heading('말씀통독','2027년 · 평일 3장 / 토요일·주일 5장')}<article class="panel reading-feature"><div class="section-head"><h3>나의 통독 진행률</h3><strong>${percent}%</strong></div><div class="reading-track" role="progressbar" aria-label="읽은 장 수" aria-valuemin="0" aria-valuemax="1189" aria-valuenow="${count}"><span style="width:${count/1189*100}%"></span></div><p>${count.toLocaleString()} / 1,189장 · ${days} / 333일 완료</p><p class="small">예정 완독일 11월 29일 · 이후 보충 기간</p></article>${today<readingStart?panel('통독 시작 전','2027년 1월 1일부터 완료 체크가 가능합니다.'):''}<article class="panel"><div class="reading-date"><button class="reading-control" data-reading-shift="-1" aria-label="이전 날짜" ${p.date===readingStart?'disabled':''}>‹</button><input id="reading-date" aria-label="통독 날짜" type="date" min="${readingStart}" max="${readingEnd}" value="${p.date}"><button class="reading-control" data-reading-shift="1" aria-label="다음 날짜" ${p.date===readingEnd?'disabled':''}>›</button></div><div class="section-head"><span class="postmeta">${dateLabel(p.date)}${p.date===today?' · 오늘':''}</span><button class="linkbutton" data-reading-today>오늘로 이동</button></div><h3 class="reading-passage">${p.count?p.label:'보충 및 복습'}</h3>${focusNote(p.date)}<p>${p.count?p.count+'장 읽기':'미완독 본문을 보충하는 기간입니다.'}</p>${p.count?`<button class="reading-primary bible-open" data-bible-open>${p.date===today?'오늘의 말씀 읽기':'해당 날짜 말씀 읽기'} ›</button><button class="reading-primary ${done?'reading-complete':''}" data-reading-check ${can?'':'disabled'}>${done?'✓ 읽기 완료 · 취소':'읽기 완료 체크'}</button>${!can?'<p class="small">해당 날짜가 되면 완료 체크할 수 있어요.</p>':''}`:''}</article><h2>놓친 본문 ${missed.length?`(${missed.length}일)`:''}</h2><article class="panel">${missed.length?missed.slice().reverse().map(x=>`<button class="reading-row" data-reading-date="${x.date}"><span>${dateLabel(x.date)}</span><strong>${x.label}</strong><span>›</span></button>`).join(''):'<p>현재 놓친 본문이 없습니다.</p>'}</article><h2>${Number(month.slice(5))}월 통독 일정</h2><article class="panel">${monthItems.map(x=>`<button class="reading-row ${x.date===p.date?'reading-selected':''}" data-reading-date="${x.date}"><span>${dateLabel(x.date)}</span><strong>${x.label||'보충·복습'}</strong><span>${readingDone.has(x.date)?'✓':'›'}</span></button>`).join('')}</article><p class="small reading-note">${readingStorageOK?'완료 기록은 이 기기와 브라우저에만 저장됩니다. 다른 기기와 동기화되지 않으며, 브라우저 데이터 삭제 시 사라질 수 있습니다.':'이 브라우저에서는 기록을 영구 저장할 수 없습니다.'}${readingNotice?' '+esc(readingNotice):''}</p>`;}
+function readingHome(){const {today}=readingSummary();const p=readingAt(readingClamp(today));const before=today<readingStart;return `<h2>오늘의 말씀통독</h2><article class="panel reading-feature"><div class="postmeta">${before?'2027년 1월 15일 시작':today>readingEnd?'2027년 통독 기록':dateLabel(today)}</div><h3>${before?'창세기부터 시작합니다':today>readingEnd?'2027년 통독 돌아보기':p.count?p.label:'보충 및 복습 기간'}</h3><p>${before?'평일 3장 · 토요일과 주일 5장':p.count&&readingDone.has(p.date)?'오늘 본문 읽기 완료':p.count?`${p.count}장 읽기`:'놓친 본문을 다시 읽어 보세요.'}</p><button class="reading-primary" data-page="reading">말씀통독 열기 ›</button></article>`;}
+function readingView(){const {today,count,percent,days,missed}=readingSummary();const p=readingAt(readingSelected);const done=readingDone.has(p.date);const can=p.count>0&&p.date<=today;const month=p.date.slice(0,7);const monthItems=readingPlan.filter(x=>x.date.startsWith(month));return `${heading('말씀통독','2027년 · 평일 3장 / 토요일·주일 5장')}<article class="panel reading-feature"><div class="section-head"><h3>나의 통독 진행률</h3><strong>${percent}%</strong></div><div class="reading-track" role="progressbar" aria-label="읽은 장 수" aria-valuemin="0" aria-valuemax="1189" aria-valuenow="${count}"><span style="width:${count/1189*100}%"></span></div><p>${count.toLocaleString()} / 1,189장 · ${days} / 333일 완료</p><p class="small">예정 완독일 12월 13일 · 이후 보충 기간</p></article>${today<readingStart?panel('통독 시작 전','2027년 1월 15일부터 완료 체크가 가능합니다.'):''}<article class="panel"><div class="reading-date"><button class="reading-control" data-reading-shift="-1" aria-label="이전 날짜" ${p.date===readingStart?'disabled':''}>‹</button><input id="reading-date" aria-label="통독 날짜" type="date" min="${readingStart}" max="${readingEnd}" value="${p.date}"><button class="reading-control" data-reading-shift="1" aria-label="다음 날짜" ${p.date===readingEnd?'disabled':''}>›</button></div><div class="section-head"><span class="postmeta">${dateLabel(p.date)}${p.date===today?' · 오늘':''}</span><button class="linkbutton" data-reading-today>오늘로 이동</button></div><h3 class="reading-passage">${p.count?p.label:'보충 및 복습'}</h3>${focusNote(p.date)}<p>${p.count?p.count+'장 읽기':'미완독 본문을 보충하는 기간입니다.'}</p>${p.count?`<button class="reading-primary bible-open" data-bible-open>${p.date===today?'오늘의 말씀 읽기':'해당 날짜 말씀 읽기'} ›</button><button class="reading-primary ${done?'reading-complete':''}" data-reading-check ${can?'':'disabled'}>${done?'✓ 읽기 완료 · 취소':'읽기 완료 체크'}</button>${!can?'<p class="small">해당 날짜가 되면 완료 체크할 수 있어요.</p>':''}`:''}</article><h2>놓친 본문 ${missed.length?`(${missed.length}일)`:''}</h2><article class="panel">${missed.length?missed.slice().reverse().map(x=>`<button class="reading-row" data-reading-date="${x.date}"><span>${dateLabel(x.date)}</span><strong>${x.label}</strong><span>›</span></button>`).join(''):'<p>현재 놓친 본문이 없습니다.</p>'}</article><h2>${Number(month.slice(5))}월 통독 일정</h2><article class="panel">${monthItems.map(x=>`<button class="reading-row ${x.date===p.date?'reading-selected':''}" data-reading-date="${x.date}"><span>${dateLabel(x.date)}</span><strong>${x.label||'보충·복습'}</strong><span>${readingDone.has(x.date)?'✓':'›'}</span></button>`).join('')}</article><p class="small reading-note">${readingStorageOK?'완료 기록은 이 기기와 브라우저에만 저장됩니다. 다른 기기와 동기화되지 않으며, 브라우저 데이터 삭제 시 사라질 수 있습니다.':'이 브라우저에서는 기록을 영구 저장할 수 없습니다.'}${readingNotice?' '+esc(readingNotice):''}</p>`;}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-reading-shift],[data-reading-today],[data-reading-check],[data-reading-date]');if(!b)return; if(b.hasAttribute('data-reading-shift'))readingSelected=readingClamp(dateShift(readingSelected,Number(b.dataset.readingShift)));else if(b.hasAttribute('data-reading-today'))readingSelected=readingClamp(koreanToday());else if(b.hasAttribute('data-reading-date')){readingSelected=readingClamp(b.dataset.readingDate);show('reading');return;}else{const p=readingAt(readingSelected);if(!p?.count||p.date>koreanToday())return;if(readingDone.has(p.date))readingDone.delete(p.date);else readingDone.add(p.date);try{localStorage.setItem(readingKey,JSON.stringify([...readingDone]));readingStorageOK=true;readingNotice='';}catch{readingStorageOK=false;readingNotice='현재 체크는 이 화면에서만 유지됩니다.';}}show('reading',false);});
 document.addEventListener('change',e=>{if(e.target.id==='reading-date'&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){readingSelected=readingClamp(e.target.value);show('reading',false);}});
 
 
-// 성경 본문은 요청 시에만 가져옵니다. 기존 완료 기록 키 및 날짜 계획을 유지합니다.
+// 성경 본문은 요청 시에만 가져오며 화면 날짜와 서버 통독표 날짜를 구분합니다.
 const bibleReader=document.querySelector('#bibleReader'), bibleBody=document.querySelector('#bibleBody');
 
 const dailyFocus={
- "2027-01-01": {
+ "2027-01-15": {
   "book": "창세기",
   "ch": 1,
   "first": 26,
   "last": 28
  },
- "2027-01-02": {
+ "2027-01-16": {
   "book": "창세기",
   "ch": 6,
   "first": 5,
   "last": 8
  },
- "2027-01-03": {
+ "2027-01-17": {
   "book": "창세기",
   "ch": 12,
   "first": 1,
   "last": 3
  },
- "2027-01-04": {
+ "2027-01-18": {
   "book": "창세기",
   "ch": 15,
   "first": 5,
   "last": 6
  },
- "2027-01-05": {
+ "2027-01-19": {
   "book": "창세기",
   "ch": 17,
   "first": 1,
   "last": 7
  },
- "2027-01-06": {
+ "2027-01-20": {
   "book": "창세기",
   "ch": 22,
   "first": 12,
   "last": 14
  },
- "2027-01-07": {
+ "2027-01-21": {
   "book": "창세기",
   "ch": 24,
   "first": 26,
   "last": 27
  },
- "2027-01-08": {
+ "2027-01-22": {
   "book": "창세기",
   "ch": 28,
   "first": 15,
   "last": 17
  },
- "2027-01-09": {
+ "2027-01-23": {
   "book": "창세기",
   "ch": 32,
   "first": 24,
   "last": 28
  },
- "2027-01-10": {
+ "2027-01-24": {
   "book": "창세기",
   "ch": 37,
   "first": 26,
   "last": 28
  },
- "2027-01-11": {
+ "2027-01-25": {
   "book": "창세기",
   "ch": 39,
   "first": 2,
   "last": 3
  },
- "2027-01-12": {
+ "2027-01-26": {
   "book": "창세기",
   "ch": 44,
   "first": 33,
   "last": 34
  },
- "2027-01-13": {
+ "2027-01-27": {
   "book": "창세기",
   "ch": 45,
   "first": 5,
   "last": 8
  },
- "2027-01-14": {
+ "2027-01-28": {
   "book": "창세기",
   "ch": 50,
   "first": 20,
   "last": 20
  },
- "2027-01-15": {
+ "2027-01-29": {
   "book": "출애굽기",
   "ch": 3,
   "first": 7,
   "last": 10
  },
- "2027-01-16": {
+ "2027-01-30": {
   "book": "출애굽기",
   "ch": 6,
   "first": 6,
   "last": 8
  },
- "2027-01-17": {
+ "2027-01-31": {
   "book": "출애굽기",
   "ch": 12,
   "first": 12,
   "last": 14
  },
- "2027-01-18": {
+ "2027-02-01": {
   "book": "출애굽기",
   "ch": 14,
   "first": 13,
   "last": 14
  },
- "2027-01-19": {
+ "2027-02-02": {
   "book": "출애굽기",
   "ch": 19,
   "first": 5,
   "last": 6
  },
- "2027-01-20": {
+ "2027-02-03": {
   "book": "출애굽기",
   "ch": 20,
   "first": 1,
   "last": 3
  },
- "2027-01-21": {
+ "2027-02-04": {
   "book": "출애굽기",
   "ch": 25,
   "first": 8,
   "last": 9
  },
- "2027-01-22": {
+ "2027-02-05": {
   "book": "출애굽기",
   "ch": 28,
   "first": 29,
   "last": 30
  },
- "2027-01-23": {
+ "2027-02-06": {
   "book": "출애굽기",
   "ch": 33,
   "first": 14,
   "last": 15
  },
- "2027-01-24": {
+ "2027-02-07": {
   "book": "출애굽기",
   "ch": 34,
   "first": 6,
   "last": 7
  },
- "2027-01-25": {
+ "2027-02-08": {
   "book": "출애굽기",
   "ch": 40,
   "first": 34,
   "last": 38
  },
- "2027-01-26": {
+ "2027-02-09": {
   "book": "레위기",
   "ch": 4,
   "first": 20,
   "last": 20
  },
- "2027-01-27": {
+ "2027-02-10": {
   "book": "레위기",
   "ch": 6,
   "first": 12,
   "last": 13
  },
- "2027-01-28": {
+ "2027-02-11": {
   "book": "레위기",
   "ch": 10,
   "first": 1,
   "last": 3
  },
- "2027-01-29": {
+ "2027-02-12": {
   "book": "레위기",
   "ch": 11,
   "first": 44,
   "last": 45
  },
- "2027-01-30": {
+ "2027-02-13": {
   "book": "레위기",
   "ch": 16,
   "first": 30,
   "last": 30
  },
- "2027-01-31": {
+ "2027-02-14": {
   "book": "레위기",
   "ch": 19,
   "first": 2,
   "last": 2
  },
- "2027-02-01": {
+ "2027-02-15": {
   "book": "레위기",
   "ch": 25,
   "first": 10,
   "last": 12
  },
- "2027-02-02": {
+ "2027-02-16": {
   "book": "레위기",
   "ch": 27,
   "first": 30,
   "last": 30
  },
- "2027-02-03": {
+ "2027-02-17": {
   "book": "민수기",
   "ch": 4,
   "first": 15,
   "last": 15
  },
- "2027-02-04": {
+ "2027-02-18": {
   "book": "민수기",
   "ch": 6,
   "first": 24,
   "last": 27
  },
- "2027-02-05": {
+ "2027-02-19": {
   "book": "민수기",
   "ch": 11,
   "first": 23,
   "last": 23
  },
- "2027-02-06": {
+ "2027-02-20": {
   "book": "민수기",
   "ch": 14,
   "first": 8,
   "last": 10
  },
- "2027-02-07": {
+ "2027-02-21": {
   "book": "민수기",
   "ch": 21,
   "first": 8,
   "last": 9
  },
- "2027-02-08": {
+ "2027-02-22": {
   "book": "민수기",
   "ch": 23,
   "first": 19,
   "last": 19
  },
- "2027-02-09": {
+ "2027-02-23": {
   "book": "민수기",
   "ch": 27,
   "first": 15,
   "last": 17
  },
- "2027-02-10": {
+ "2027-02-24": {
   "book": "민수기",
   "ch": 30,
   "first": 2,
   "last": 2
  },
- "2027-02-11": {
+ "2027-02-25": {
   "book": "민수기",
   "ch": 33,
   "first": 1,
   "last": 2
  },
- "2027-02-12": {
+ "2027-02-26": {
   "book": "민수기",
   "ch": 35,
   "first": 11,
   "last": 12
  },
- "2027-02-13": {
+ "2027-02-27": {
   "book": "신명기",
   "ch": 5,
   "first": 6,
   "last": 10
  },
- "2027-02-14": {
+ "2027-02-28": {
   "book": "신명기",
   "ch": 6,
   "first": 4,
   "last": 5
  },
- "2027-02-15": {
+ "2027-03-01": {
   "book": "신명기",
   "ch": 11,
   "first": 18,
   "last": 20
  },
- "2027-02-16": {
+ "2027-03-02": {
   "book": "신명기",
   "ch": 16,
   "first": 19,
   "last": 20
  },
- "2027-02-17": {
+ "2027-03-03": {
   "book": "신명기",
   "ch": 18,
   "first": 15,
   "last": 15
  },
- "2027-02-18": {
+ "2027-03-04": {
   "book": "신명기",
   "ch": 22,
   "first": 1,
   "last": 4
  },
- "2027-02-19": {
+ "2027-03-05": {
   "book": "신명기",
   "ch": 24,
   "first": 19,
   "last": 22
  },
- "2027-02-20": {
+ "2027-03-06": {
   "book": "신명기",
   "ch": 30,
   "first": 19,
   "last": 20
  },
- "2027-02-21": {
+ "2027-03-07": {
   "book": "여호수아",
   "ch": 1,
   "first": 7,
   "last": 9
  },
- "2027-02-22": {
+ "2027-03-08": {
   "book": "여호수아",
   "ch": 3,
   "first": 5,
   "last": 5
  },
- "2027-02-23": {
+ "2027-03-09": {
   "book": "여호수아",
   "ch": 5,
   "first": 13,
   "last": 15
  },
- "2027-02-24": {
+ "2027-03-10": {
   "book": "여호수아",
   "ch": 10,
   "first": 8,
   "last": 8
  },
- "2027-02-25": {
+ "2027-03-11": {
   "book": "여호수아",
   "ch": 13,
   "first": 1,
   "last": 1
  },
- "2027-02-26": {
+ "2027-03-12": {
   "book": "여호수아",
   "ch": 14,
   "first": 12,
   "last": 12
  },
- "2027-02-27": {
+ "2027-03-13": {
   "book": "여호수아",
   "ch": 21,
   "first": 43,
   "last": 45
  },
- "2027-02-28": {
+ "2027-03-14": {
   "book": "여호수아",
   "ch": 24,
   "first": 14,
@@ -448,7 +451,7 @@ function focusNote(date,reader=false){
  const f=dailyFocus[date];if(!f)return '';
  const title=f.book+' '+f.ch+'장';
  const range=f.first+(f.last===f.first?'':'–'+f.last)+'절';
- return `<aside class="focus-note"><small>오늘, 말씀 · 청소년용 ${Number(date.slice(5,7))}월호</small>대표 묵상 본문 · ${title}<strong>핵심 단락 · ${title} ${range}</strong>${reader?'<button type="button" data-focus-toggle aria-pressed="false">핵심 단락만 보기</button>':''}</aside>`;
+ return `<aside class="focus-note"><small>오늘, 말씀 · 청소년용</small>대표 묵상 본문 · ${title}<strong>핵심 단락 · ${title} ${range}</strong>${reader?'<button type="button" data-focus-toggle aria-pressed="false">핵심 단락만 보기</button>':''}</aside>`;
 }
 function chapterHTML(ch,f){
  const main=f&&ch.book===f.book&&Number(ch.chapter)===f.ch;
@@ -473,7 +476,7 @@ function nextUnread(d){const today=koreanToday();return readingPlan.find(p=>p.da
 function saveReadingDone(d){readingDone.add(d);try{localStorage.setItem(readingKey,JSON.stringify([...readingDone]));readingStorageOK=true;readingNotice='';}catch{readingStorageOK=false;readingNotice='현재 체크는 이 화면에서만 유지됩니다.';}}
 function bibleFooter(p){const today=koreanToday();const next=nextUnread(p.date);if(p.date>today)return '<p class="small">해당 날짜가 되면 완료 체크할 수 있어요.</p>';const done=readingDone.has(p.date);return `<div class="bible-footer"><button type="button" class="reading-primary ${done?'reading-complete':''}" data-bible-done>${done?(next?'다음 말씀 읽기 ›':'✓ 읽기 완료 · 닫기'):next?'읽기 완료 체크하고 다음 말씀 읽기 ›':'읽기 완료 체크하기'}</button></div>`;}
 async function openBible(d,trigger){const p=readingAt(d);if(!p?.count)return;const token=++bibleRequest;if(bibleController)bibleController.abort();bibleController=new AbortController();const controller=bibleController;bibleDate=d;bibleReady=false;bibleBody.classList.remove('only-focus');if(trigger)bibleTrigger=trigger;document.querySelector('#bibleDate').textContent=dateLabel(d)+' · 개역개정';document.querySelector('#bibleTitle').textContent=p.label;bibleBody.innerHTML='<p role="status">말씀을 불러오는 중…</p>';if(!bibleReader.open)bibleReader.showModal();document.body.classList.add('bible-active');bibleReader.scrollTop=0;
-const endpoint=bibleProxy();if(!endpoint){bibleBody.innerHTML='<p>아직 성경 API 연결이 설정되지 않았습니다. 관리자에게 문의해 주세요.</p>';return;}const timer=setTimeout(()=>controller.abort(),45000);try{const url=new URL(endpoint);url.searchParams.set('date',d);const response=await fetch(url.href,{signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'follow'});if(!response.ok)throw new Error('연결 오류');const result=await response.json();if(!result.success)throw new Error(result.message||'본문을 불러오지 못했습니다.');if(result.date!==d||result.version!=='COTR'||!Array.isArray(result.chapters)||result.chapters.length!==p.entries.length)throw new Error('본문 응답이 불완전합니다.');const blocks=result.chapters.map((ch,i)=>{const expected=p.entries[i];if(ch.book!==expected.book||Number(ch.chapter)!==expected.chapter||!Array.isArray(ch.verses)||!ch.verses.length||ch.verses.some(v=>!Number.isInteger(Number(v.verse))||Number(v.verse)<1||typeof v.text!=='string'||!v.text.trim()))throw new Error('본문 응답이 불완전합니다.');return chapterHTML(ch,dailyFocus[d]);});if(token!==bibleRequest||!bibleReader.open)return;bibleReady=true;bibleBody.innerHTML=focusNote(d,true)+blocks.join('')+'<p class="bible-copyright">성경전서 개역개정판 © 대한성서공회 1998<br>출처: 모크 오픈 API</p>'+bibleFooter(p);bibleReader.scrollTop=0;}catch(err){if(token!==bibleRequest||!bibleReader.open)return;bibleBody.innerHTML=`<p role="alert">${esc(err.name==='AbortError'?'연결 시간이 초과되었습니다.':err.message||'성경 본문을 불러올 수 없습니다.')}</p><button class="reading-primary" data-bible-retry>다시 불러오기</button>`;}finally{clearTimeout(timer);}}
+const endpoint=bibleProxy();if(!endpoint){bibleBody.innerHTML='<p>아직 성경 API 연결이 설정되지 않았습니다. 관리자에게 문의해 주세요.</p>';return;}const timer=setTimeout(()=>controller.abort(),45000);try{const url=new URL(endpoint);const apiDate=bibleScheduleDate(d);url.searchParams.set('date',apiDate);const response=await fetch(url.href,{signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'follow'});if(!response.ok)throw new Error('연결 오류');const result=await response.json();if(!result.success)throw new Error(result.message||'본문을 불러오지 못했습니다.');if(result.date!==apiDate||result.version!=='COTR'||!Array.isArray(result.chapters)||result.chapters.length!==p.entries.length)throw new Error('본문 응답이 불완전합니다.');const blocks=result.chapters.map((ch,i)=>{const expected=p.entries[i];if(ch.book!==expected.book||Number(ch.chapter)!==expected.chapter||!Array.isArray(ch.verses)||!ch.verses.length||ch.verses.some(v=>!Number.isInteger(Number(v.verse))||Number(v.verse)<1||typeof v.text!=='string'||!v.text.trim()))throw new Error('본문 응답이 불완전합니다.');return chapterHTML(ch,dailyFocus[d]);});if(token!==bibleRequest||!bibleReader.open)return;bibleReady=true;bibleBody.innerHTML=focusNote(d,true)+blocks.join('')+'<p class="bible-copyright">성경전서 개역개정판 © 대한성서공회 1998<br>출처: 모크 오픈 API</p>'+bibleFooter(p);bibleReader.scrollTop=0;}catch(err){if(token!==bibleRequest||!bibleReader.open)return;bibleBody.innerHTML=`<p role="alert">${esc(err.name==='AbortError'?'연결 시간이 초과되었습니다.':err.message||'성경 본문을 불러올 수 없습니다.')}</p><button class="reading-primary" data-bible-retry>다시 불러오기</button>`;}finally{clearTimeout(timer);}}
 document.querySelector('#bibleClose').addEventListener('click',()=>bibleReader.close());
 bibleReader.addEventListener('close',()=>{++bibleRequest;bibleController?.abort();bibleReady=false;bibleBody.replaceChildren();document.body.classList.remove('bible-active');if(bibleTrigger?.isConnected)bibleTrigger.focus();else document.querySelector('[data-bible-open]')?.focus();bibleTrigger=null;});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-bible-open],[data-bible-retry],[data-bible-done]');if(!b)return;if(b.hasAttribute('data-bible-open')){openBible(readingSelected,b);return;}if(b.hasAttribute('data-bible-retry')){openBible(bibleDate);return;}if(!bibleReady||!bibleReader.open||bibleDate>koreanToday())return;bibleReady=false;b.disabled=true;saveReadingDone(bibleDate);const next=nextUnread(bibleDate);readingSelected=next?next.date:bibleDate;show('reading',false);if(next)openBible(next.date);else bibleReader.close();});
