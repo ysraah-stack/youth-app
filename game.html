@@ -4,9 +4,9 @@
 </style>
 <main><a id="home" href="./index.html">‹ YOUTH ON.</a><div hidden id="demo">체험판 · 가상 답변과 예시 참가자 8명으로 채점합니다. 서버에 저장하지 않습니다.</div><h1>나의 짝꿍은?</h1>
 <section id="join"><p>진행자가 알려 준 참여 코드를 입력하세요.</p><input id="code" placeholder="참여 코드" aria-label="참여 코드" maxlength="10"><button id="enter">게임 참여하기</button></section>
-<form hidden id="quiz"><p>각 친구의 색, 음식, 관심사를 A~H로 골라 주세요. 같은 답이면 어느 기호를 골라도 맞아요.</p>
+<form hidden id="quiz"><p>PPT를 보고 각 친구의 색, 음식, 관심사를 A~H 중에서 선택해 주세요. 같은 답에 해당하는 기호는 모두 정답이에요.</p>
 <label>참여자 이름<input id="who" required maxlength="16" autocomplete="off" placeholder="내 이름을 적어 주세요"></label>
-<details><summary>답변 보기 · A~H</summary><table id="choices"></table></details>
+
 <div class="row hdr"><span>신입생</span><span>색</span><span>음식</span><span>관심사</span></div><div id="grid"></div>
 <div id="counter"><b>선택한 답</b><strong id="count"></strong></div><progress id="bar" max="24"></progress><p class="tag">제출 후에는 수정할 수 없어요.</p><button id="submitBtn">답안 제출하기</button></form>
 <div role="alert" id="msg"></div><section id="receipt" hidden></section></main>
@@ -24,9 +24,9 @@ async function enter(){
  code=$('code').value.trim().toUpperCase();$('msg').textContent='';$('enter').disabled=true;$('enter').textContent='명단 불러오는 중…';
  try{data=await api({action:'get'});if(data.error)throw Error(data.error);
  $('join').hidden=true;$('quiz').hidden=false;
- table($('choices'),[['기호',...cats],...Array.from(abc,(x,i)=>[x,...data.options.map(a=>a[i])])]);
+
  data.names.forEach((name,i)=>{let r=document.createElement('div');r.className='row';let b=document.createElement('b');b.textContent=name;r.append(b);
- cats.forEach((c,j)=>{let s=document.createElement('select');s.required=true;s.setAttribute('aria-label',name+' '+c);s.add(new Option('–',''));Array.from(abc).forEach((v,k)=>s.add(new Option(v+' · '+data.options[j][k],String(k))));s.onchange=()=>{for(let o of s.options)o.textContent=o.value===''?'–':o.selected?abc[o.value]:abc[o.value]+' · '+data.options[j][o.value];progress()};r.append(s)});$('grid').append(r)});progress()
+ cats.forEach((c,j)=>{let s=document.createElement('select');s.required=true;s.setAttribute('aria-label',name+' '+c);s.add(new Option('–',''));Array.from(abc).forEach((v,k)=>s.add(new Option(v,String(k))));s.onchange=progress;r.append(s)});$('grid').append(r)});progress()
  }catch(e){$('msg').textContent=e.message}finally{$('enter').disabled=false;$('enter').textContent='게임 참여하기'}
 }
 $('enter').onclick=enter;
