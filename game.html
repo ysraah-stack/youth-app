@@ -1,0 +1,40 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>나의 짝꿍은? | YOUTH ON.</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#19372b;font:16px/1.5 system-ui,sans-serif;word-break:keep-all}main{max-width:660px;margin:auto;padding:20px 14px 65px}a{color:inherit;text-decoration:none;font-weight:800}h1{font-size:32px;margin:18px 0 4px;letter-spacing:-1px}p{margin:6px 0 16px}input,select,button{font:inherit;border-radius:10px;padding:12px;border:1px solid #c7d3cb;background:white;color:inherit}input,button{width:100%;margin:5px 0 14px}button{background:#214c39;color:white;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}label{font-weight:700}.row{display:grid;grid-template-columns:1fr repeat(3,1fr);align-items:center;text-align:center;gap:6px;border-bottom:1px solid #dde6df;padding:6px 0}.row select{min-width:0;width:100%;text-align:center;font-weight:700;padding:11px 0;font-size:18px}.row select.done{background:#daefdd;border-color:#99c7a5}.hdr{position:sticky;top:0;background:#f4f6f1;padding:9px 0;font-weight:700;z-index:1}.hdr span{padding:8px 0;border-radius:8px;font-size:15px}.hdr span:nth-child(2){background:#ffdc75}.hdr span:nth-child(3){background:#ffabb9}.hdr span:last-child{background:#82e1cb}details{background:white;border-radius:13px;padding:13px;margin:8px 0}summary{cursor:pointer;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}td,th{padding:7px 2px;border-bottom:1px solid #eee;text-align:center;overflow-wrap:anywhere}th:first-child{width:12%}#msg{color:#9b392b;font-weight:bold}.tag{color:#396447;font-size:14px;font-weight:bold}progress{width:100%;accent-color:#21503b}#counter{display:flex;justify-content:space-between;margin-top:16px}#demo{background:#ffe5ad;padding:10px;margin-top:15px;border-radius:12px}button.alt{background:white;color:#214c39}#receipt{background:white;border-radius:18px;padding:22px;margin-top:25px}small{display:block;margin-top:10px}
+</style>
+<main><a id="home" href="./index.html">‹ YOUTH ON.</a><div hidden id="demo">체험판 · 가상 답변과 예시 참가자 8명으로 채점합니다. 서버에 저장하지 않습니다.</div><h1>나의 짝꿍은?</h1>
+<section id="join"><p>진행자가 알려 준 참여 코드를 입력하세요.</p><input id="code" placeholder="참여 코드" aria-label="참여 코드" maxlength="10"><button id="enter">게임 참여하기</button></section>
+<form hidden id="quiz"><p>각 친구의 색, 음식, 관심사를 A~H로 골라 주세요. 같은 답이면 어느 기호를 골라도 맞아요.</p>
+<label>참여자 이름<input id="who" required maxlength="16" autocomplete="off" placeholder="내 이름을 적어 주세요"></label>
+<details><summary>답변 보기 · A~H</summary><table id="choices"></table></details>
+<div class="row hdr"><span>신입생</span><span>색</span><span>음식</span><span>관심사</span></div><div id="grid"></div>
+<div id="counter"><b>선택한 답</b><strong id="count"></strong></div><progress id="bar" max="24"></progress><p class="tag">제출 후에는 수정할 수 없어요.</p><button id="submitBtn">답안 제출하기</button></form>
+<div role="alert" id="msg"></div><section id="receipt" hidden></section></main>
+<script src="./config.js"></script><script>
+const $=id=>document.getElementById(id),abc='ABCDEFGH',cats=['색','음식','관심사'],demoMode=false;
+let data,code,requestId='R'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+async function api(payload){
+ if(demoMode)return demoRequest(payload);
+ if(!window.GAME_URL)throw Error('진행자가 게임 주소를 설정해야 합니다.');
+ try{const r=await fetch(window.GAME_URL,{method:'POST',credentials:'omit',body:JSON.stringify({...payload,code}),redirect:'follow',signal:AbortSignal.timeout(55000)});return await r.json()}catch{throw Error('연결을 확인하고 같은 화면에서 다시 시도하세요.')}
+}
+function table(t,rows){t.replaceChildren();rows.forEach((row,i)=>{const tr=t.insertRow();row.forEach(x=>{const c=document.createElement(i?'td':'th');c.textContent=x;tr.append(c)})})}
+function progress(){let n=0;document.querySelectorAll('select').forEach(s=>{s.classList.toggle('done',!!s.value);if(s.value)n++});$('bar').value=n;$('count').textContent=n+' / 24'}
+async function enter(){
+ code=$('code').value.trim().toUpperCase();$('msg').textContent='';$('enter').disabled=true;$('enter').textContent='명단 불러오는 중…';
+ try{data=await api({action:'get'});if(data.error)throw Error(data.error);
+ $('join').hidden=true;$('quiz').hidden=false;
+ table($('choices'),[['기호',...cats],...Array.from(abc,(x,i)=>[x,...data.options.map(a=>a[i])])]);
+ data.names.forEach((name,i)=>{let r=document.createElement('div');r.className='row';let b=document.createElement('b');b.textContent=name;r.append(b);
+ cats.forEach((c,j)=>{let s=document.createElement('select');s.required=true;s.setAttribute('aria-label',name+' '+c);s.add(new Option('–',''));Array.from(abc).forEach((v,k)=>s.add(new Option(v+' · '+data.options[j][k],String(k))));s.onchange=()=>{for(let o of s.options)o.textContent=o.value===''?'–':o.selected?abc[o.value]:abc[o.value]+' · '+data.options[j][o.value];progress()};r.append(s)});$('grid').append(r)});progress()
+ }catch(e){$('msg').textContent=e.message}finally{$('enter').disabled=false;$('enter').textContent='게임 참여하기'}
+}
+$('enter').onclick=enter;
+$('quiz').onsubmit=async e=>{e.preventDefault();let name=$('who').value.trim().replace(/\s+/g,' ');if(!/^[가-힣a-zA-Z0-9][-가-힣a-zA-Z0-9 ]{1,15}$/.test(name))return $('msg').textContent='이름은 한글, 영문, 숫자로 2~16자 입력하세요.';
+ const answers=Array.from(document.querySelectorAll('select'),s=>+s.value);
+ $('msg').textContent='';$('submitBtn').disabled=true;$('submitBtn').textContent='제출 중…';
+ try{let res=await api({action:'send',name,answers,id:requestId});if(!res.ok)throw Error(res.error||'제출 실패');
+ $('quiz').hidden=true;let out=$('receipt');out.hidden=false;out.textContent=name+' 님, 24개 답을 제출했어요.';let t=document.createElement('table');out.append(t);table(t,[['이름',...cats],...data.names.map((n,i)=>[n,...answers.slice(3*i,3*i+3).map(k=>abc[k])])]);if(demoMode)demoResults(out,res);scrollTo(0,0)
+ }catch(err){$('msg').textContent=err.message}finally{$('submitBtn').disabled=false;$('submitBtn').textContent='답안 제출하기'}};
+if(demoMode){$('demo').hidden=false;$('home').href='#';$('home').textContent='YOUTH ON. / 체험판';enter()}else if(location.hash){$('code').value=location.hash.slice(1);enter()}
+</script></html>
